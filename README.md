@@ -77,40 +77,8 @@ It is designed to stay cheap. There is **no NAT Gateway**: the private servers i
 
 ## Architecture
 
-```mermaid
-flowchart TB
-    users([Internet users])
-    admin([Admin laptop])
+![AWS architecture diagram](docs/images/architecture.png)
 
-    subgraph VPC["VPC 10.0.0.0/16 - ap-south-1"]
-        subgraph PUB["Public subnets 10.0.1.0/24 and 10.0.2.0/24"]
-            alb[Application Load Balancer]
-            bastion["Bastion host + internal APT repo (nginx)"]
-        end
-        subgraph PRIV["Private subnets 10.0.11.0/24 and 10.0.12.0/24 - no NAT, no internet route"]
-            app1["EC2 Apache - AZ a"]
-            app2["EC2 Apache - AZ b"]
-        end
-    end
-
-    asg[Auto Scaling Group 2 to 4]
-    cw[CloudWatch alarms and dashboard]
-    sns[SNS email alerts]
-    state[(S3 remote state)]
-
-    users -->|HTTP 80| alb
-    admin -->|SSH 22 from my IP only| bastion
-    alb -->|HTTP 80| app1
-    alb -->|HTTP 80| app2
-    bastion -.->|SSH jump host| app1
-    bastion -.->|SSH jump host| app2
-    app1 -.->|apt over HTTP 80| bastion
-    app2 -.->|apt over HTTP 80| bastion
-    asg --- app1
-    asg --- app2
-    cw --> sns
-    asg -->|launch and terminate events| sns
-```
 
 **Traffic paths**
 
@@ -262,24 +230,8 @@ AWS sends a confirmation email. Click the link, otherwise no alerts will arrive.
 
 Infrastructure changes are delivered with **GitHub Actions** on **GitHub-hosted runners**. Nothing runs on a laptop. The pipeline signs in to AWS with **short-lived OIDC credentials** (no AWS keys are stored in GitHub), and every change is checked, planned and approved by a person before it reaches AWS.
 
-```mermaid
-flowchart LR
-    subgraph PR["Pull request"]
-        direction LR
-        c1["Checks<br/>fmt, validate, TFLint, Trivy"] --> p1["terraform plan<br/>(job summary)"] --> s1["apply: skipped"]
-    end
-    subgraph MAIN["Merge to main, or manual run on main"]
-        direction LR
-        c2["Checks"] --> p2["terraform plan<br/>(saved artifact)"] --> a2{{"Approval: dev"}} --> ap["terraform apply<br/>(saved plan)"]
-    end
-    subgraph DEL["terraform-destroy.yml (manual)"]
-        direction LR
-        t["Type destroy-dev<br/>main only"] --> a3{{"Approval: dev-destroy"}} --> d["plan -destroy,<br/>then destroy"]
-    end
-    PR -->|review and merge| MAIN
-    ap --> aws[(AWS)]
-    d --> aws
-```
+![CI/CD pipeline diagram](docs/images/cicd-pipeline.png)
+
 
 ### Workflows
 
